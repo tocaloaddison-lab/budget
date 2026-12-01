@@ -15,7 +15,7 @@ const CONFIG = {
 };
 const KEY = 'familyBudget.v1';
 const SMALL_LIMIT = 15000;          // ₱150 in centavos (small-leak rule)
-const VERSION = '4.2';
+const VERSION = '4.3';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -946,12 +946,24 @@ function monthMoney() {
   const wk = ymd(addDays(t, -((t.getDay() + 6) % 7)));
   const bills = cur ? billReserve() : 0, free = rem - bills;
   const perDay2 = cur && free > 0 ? Math.floor(free / (dLeft + 1)) : 0;
+  /* weekly guide (weeks start Monday, clipped to the month). Bill payments are left out: bills are already set aside. */
+  let wkStart = '', wkEnd = '', wkBudget = 0, wkSpent = 0, wkLeft = 0;
+  if (cur) {
+    const mon = addDays(t, -((t.getDay() + 6) % 7)), sun = addDays(mon, 6);
+    wkStart = ymd(mon) < ms ? ms : ymd(mon); wkEnd = ymd(sun) > me ? me : ymd(sun);
+    wkSpent = sum(exp.filter(e => !e.billId && e.date >= wkStart && e.date <= wkEnd));
+    const d0 = parseYmd(wkStart).getDate(), dW = parseYmd(wkEnd).getDate() - d0 + 1, dRest = D - d0 + 1;
+    const freeAtStart = free + wkSpent;
+    wkBudget = freeAtStart > 0 ? Math.floor(freeAtStart * dW / dRest) : 0;
+    wkLeft = wkBudget - wkSpent;
+  }
+  const waiting = cur && !incs.length;
   let status = 'ok';
-  if (rem < 0 || (cur && free < 0)) status = 'over'; else if (cur && el >= 3 && perDay2 < avgDay * 0.9) status = 'careful';
-  return { ms, me, cur, es, exp, incs, inc, spent, net, carryOn, carry, rem, D, dLeft, bills, free, perDay: perDay2, avgDay, offExp, offSpent: sum(offExp),
+  if (rem < 0 || (cur && free < 0)) status = 'over'; else if (cur && !waiting && wkLeft < 0) status = 'careful';
+  return { ms, me, cur, es, exp, incs, inc, spent, net, carryOn, carry, rem, D, dLeft, bills, free, perDay: perDay2, wkStart, wkEnd, wkBudget, wkSpent, wkLeft, waiting, avgDay, offExp, offSpent: sum(offExp),
     todayS: cur ? sum(exp.filter(e => e.date === today())) : 0, weekS: cur ? sum(exp.filter(e => e.date >= wk && e.date <= today())) : 0, status };
 }
-const STATUS = { ok: ['check', 'On track'], careful: ['warn', 'Careful'], over: ['over', 'Over budget'] };
+const STATUS = { ok: ['check', 'On track'], careful: ['warn', 'Week used up'], over: ['over', 'Over budget'] };
 function renderBudgetOverview() {
   const box = $('#screen-budget'), st = S.settings;
   if (!S.entries.length && !S.savings.tx.length) {
@@ -959,16 +971,26 @@ function renderBudgetOverview() {
   }
   const M = monthMoney(), [sIc, sWord] = STATUS[M.status];
   let h = '';
-  /* hero: one answer, tap for how it's made */
-  const short = M.rem >= 0 && M.cur && M.free < 0;
-  const bigLabel = M.rem < 0 ? 'Over by' : short ? 'Short for bills' : M.cur ? 'Safe to spend today' : 'Left at month end';
-  const bigVal = M.rem < 0 ? -M.rem : short ? -M.free : M.cur ? M.perDay : M.rem;
-  h += `<button type="button" class="card hero2 s-${M.status}" data-a="explain" aria-label="${sWord}. ${bigLabel} ${fmt0(bigVal)}. Tap for details.">
-    <span class="status">${I(sIc)} ${M.cur ? sWord : M.rem < 0 ? 'Over budget' : 'Stayed within'}</span><span class="more">${I('info')}</span>
-    <span class="k">${bigLabel}</span><span class="big">${fmt0(bigVal)}</span>
-    ${M.cur && M.free >= 0 ? `<span class="sub">${fmt0(M.free)} ${M.bills ? 'after bills' : 'left'} · ${plural(M.dLeft + 1, 'day')}</span>` : ''}
-    ${sbar([[M.spent, cssv('--spent'), 'Spent'], [Math.max(0, M.net), cssv('--saved'), 'Saved'], [Math.min(Math.max(0, M.rem), M.bills), cssv('--amber'), 'Bills'], [Math.max(0, M.free), cssv('--green'), 'Free']])}
-    <span class="keys"><span><i style="background:var(--spent)"></i>Spent</span><span><i style="background:var(--saved)"></i>Saved</span>${M.bills ? '<span><i style="background:var(--amber)"></i>Bills</span>' : ''}<span><i style="background:var(--green)"></i>Free</span></span>
+  /* hero, by importance: 1) this week  2) month left  3) bills / free  4) bar legend */
+  const statusTxt = M.cur ? sWord : M.rem < 0 ? 'Over budget' : 'Stayed within';
+  const showWeek = M.cur && M.rem >= 0 && M.free >= 0;
+  let top;
+  let topW = '';
+  if (showWeek && M.waiting) topW = `<span class="k">This week</span><span class="big wait">${I('clock')} Waiting for income</span><span class="sub">${fmt0(M.free)} free until it’s logged</span>`;
+  const dd = s => { const d = parseYmd(s); return `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+  const wkDaysLeft = M.cur ? Math.round((parseYmd(M.wkEnd) - parseYmd(today())) / 864e5) + 1 : 0;
+  if (showWeek && M.waiting) { /* handled above */ }
+  else if (showWeek) top = `<span class="k">This week · ${dd(M.wkStart)} – ${dd(M.wkEnd)}</span>
+      <span class="big${M.wkLeft < 0 ? ' neg' : ''}">${M.wkLeft < 0 ? '−' : ''}${fmt0(Math.abs(M.wkLeft))}<small>${M.wkLeft < 0 ? 'over' : 'left'}</small></span>
+      <span class="sub">of ${fmt0(M.wkBudget)} · ${wkDaysLeft === 1 ? 'last day' : plural(wkDaysLeft, 'day') + ' left'}</span>${M.wkBudget ? `<span class="wkbar"><i style="width:${Math.max(0, Math.min(100, Math.round(M.wkLeft / M.wkBudget * 100)))}%"></i></span>` : ''}`;
+  else if (!showWeek) top = `<span class="k">${M.rem < 0 ? 'Over by' : M.cur ? 'Short for bills' : 'Left at month end'}</span><span class="big${M.rem < 0 || M.cur ? ' neg' : ''}">${fmt0(M.rem < 0 ? -M.rem : M.cur ? -M.free : M.rem)}</span>`;
+  const monthRow = M.cur && showWeek ? `<span class="mon"><span class="ml">${MONTHS[MC.m]} left · ${M.dLeft + 1 === 1 ? 'last day' : plural(M.dLeft + 1, 'day') + ' to go'}</span><b class="mv">${fmt0(M.rem)}</b><span class="ms">${M.bills ? `${fmt0(M.bills)} bills · ` : ''}${fmt0(M.free)} free</span></span>` : '';
+  h += `<button type="button" class="card hero2 s-${M.status}" data-a="explain" aria-label="${statusTxt}. Tap for details.">
+    <span class="status">${I(sIc)} ${statusTxt}</span><span class="more">${I('info')}</span>
+    ${topW || top}
+    ${monthRow}
+    ${sbar([[M.spent, cssv('--spent'), 'Spent'], [Math.max(0, M.net), cssv('--saved'), 'Saved'], [M.cur ? Math.min(Math.max(0, M.rem), M.bills) : 0, cssv('--amber'), 'Bills'], [Math.max(0, M.cur ? M.free : M.rem), cssv('--green'), 'Free']])}
+    <span class="keys"><span><i style="background:var(--spent)"></i>Spent</span>${M.net > 0 ? '<span><i style="background:var(--saved)"></i>Saved</span>' : ''}${M.cur && M.bills ? '<span><i style="background:var(--amber)"></i>Bills</span>' : ''}<span><i style="background:var(--green)"></i>Free</span></span>
   </button>`;
   /* month-end moment */
   const t = new Date();
@@ -1024,7 +1046,7 @@ function openBillSheet(id, key) {
 function openExplain() {
   const M = monthMoney(), st = S.settings, rows = [];
   if (M.carryOn) rows.push([I('carry'), 'From ' + prevMonthName(M.ms), M.carry, M.carry < 0 ? cssv('--red') : cssv('--muted')]);
-  rows.push([I('in'), 'Income', M.inc, cssv('--green')], [I('out'), 'Spent', -M.spent, cssv('--spent')], [I('coins'), 'Saved', -M.net, cssv('--saved')]);
+  rows.push([I('in'), 'Income', M.inc, cssv('--green')], [I('out'), 'Spent', -M.spent, cssv('--spent')], [I('coins'), M.net < 0 ? 'From savings' : 'Saved', -M.net, cssv('--saved')]);
   const max = Math.max(1, ...rows.map(r => Math.abs(r[2])), Math.abs(M.rem), M.bills || 0);
   const row = (ic, l, v, c, strong) => `<span class="wl">${ic} ${l}</span><span class="wb"><i style="width:${Math.round(Math.abs(v) / max * 100)}%;background:${c}"></i></span><span class="wv${strong ? ' big2' : ''}">${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt0(Math.abs(v))}</span>`;
   let tail = '';
@@ -1032,7 +1054,7 @@ function openExplain() {
   else tail = row(I(M.rem < 0 ? 'over' : 'check'), M.rem < 0 ? 'Over' : 'Left', M.rem, M.rem < 0 ? cssv('--red') : cssv('--green'), true);
   let h = `<div class="sh-h"><h2 class="grow">${MONTHS[MC.m]} ${MC.y}</h2><button type="button" class="icbtn" data-a="sheetClose" aria-label="Close">${IC.close}</button></div>
     <div class="card"><div class="wf">${rows.map(r => row(...r)).join('')}<hr>${tail}</div></div>`;
-  if (M.cur) h += `<div class="pills" style="margin:0 0 10px"><span class="pill">Today <b>${fmt0(M.todayS)}</b></span><span class="pill">This week <b>${fmt0(M.weekS)}</b></span>${M.perDay ? `<span class="pill ok">Safe <b>${fmt0(M.perDay)}</b>/day</span>` : ''}</div>`;
+  if (M.cur) h += `<div class="pills" style="margin:0 0 10px"><span class="pill">Today <b>${fmt0(M.todayS)}</b></span><span class="pill">This week <b>${fmt0(M.wkSpent)}</b>${M.waiting ? '' : ` of ${fmt0(M.wkBudget)}`}</span></div><small class="note">${M.waiting ? 'The week amount shows once this month’s income is logged.' : 'Week amount = free money ÷ days left × days this week. Bill payments don’t count; they’re already set aside.'}</small>`;
   if (M.offSpent) h += `<div class="card"><div class="split-h"><span>${I('card')} Outside budget</span><b>${fmt0(M.offSpent)}</b></div><small>Not counted above · ${esc(groupSum(M.offExp, e => e.method).map(([k, v]) => nameOf(st.methods, k, '?') + ' ' + fmt0(v)).join(' · '))}</small></div>`;
   if (M.cur && M.free > 0 && active(S.savings.funds).length) h += `<button type="button" class="btn ghost full" data-a="saveLeft" data-amt="${M.free}">${I('coins')} Move leftover to savings</button>`;
   openSheet(h, 'explain');

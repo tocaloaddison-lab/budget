@@ -492,3 +492,34 @@ input[type=color]{padding:3px;height:44px;min-height:44px}
 .hero .bnum{background:rgba(255,255,255,.1)}
 /* theme toggle */
 .thm .i{width:22px;height:22px}
+/* v4.3 weekly guide inside the hero */
+.hero2 .wk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.08)}
+.hero2 .wk>.i{width:22px;height:22px;color:var(--green);flex:0 0 auto}
+.hero2 .wk.neg>.i{color:var(--amber)}
+.hero2 .wk.wait>.i{color:var(--muted)}
+.hero2 .wk b{display:block;font-size:1rem}
+.hero2 .wk small{display:block;color:var(--muted);font-weight:700;font-size:.78rem}
+.hero2 .wk.neg b{color:var(--amber)}
+.wkbar{flex:1 1 100%;height:6px;border-radius:999px;background:var(--track);overflow:hidden}
+.wkbar i{display:block;height:100%;background:var(--green);border-radius:999px}
+.hero2 .sub .neg{color:var(--red)}
+.note{display:block;color:var(--muted);margin:0 2px 12px;font-size:.78rem}
+/* v4.3b hero hierarchy: week (largest) → month left → bills/free → legend (smallest) */
+.hero2 .k{font-size:.74rem;letter-spacing:.08em}
+.hero2 .big{display:flex;align-items:baseline;gap:8px;font-size:3rem;line-height:1.05;margin-top:2px}
+.hero2 .big small{font-size:1.05rem;font-weight:700;color:var(--muted)}
+.hero2 .big.neg{color:var(--amber)}
+.s-over .hero2 .big.neg,.hero2.s-over .big.neg{color:var(--red)}
+.hero2 .big.wait{font-size:1.6rem;align-items:center}
+.hero2 .big.wait .i{width:26px;height:26px;color:var(--muted)}
+.hero2 .sub{font-size:.9rem;margin-top:2px}
+.hero2 .wkbar{display:block;margin:10px 0 2px;height:8px}
+.hero2 .mon{display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.hero2 .mon-h{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.hero2 .ml{font-size:.95rem;font-weight:700;color:var(--muted)}
+.hero2 .mv{font-size:1.45rem;font-weight:800}
+.hero2 .ms{display:block;font-size:.8rem;color:var(--muted);font-weight:600;margin-top:1px}
+.hero2 .sbar{margin-top:10px;height:8px}
+.hero2 .keys{font-size:.68rem;margin-top:6px}
+.hero2 .ml{display:block;font-size:.8rem;font-weight:700;color:var(--muted)}
+.hero2 .mv{display:block;font-size:1.6rem;font-weight:800;line-height:1.15;margin-top:1px}
